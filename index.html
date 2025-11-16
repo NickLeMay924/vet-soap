@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Vet SOAP Note Generator</title>
+  <script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.development.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/babel-standalone@7/babel.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --gray: #f3f4f6;
+      --dark: #1f2937;
+    }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f9fafb; color: var(--dark); }
+    .container { max-width: 800px; margin: 0 auto; padding: 1rem; }
+    h1 { text-align: center; color: var(--primary); }
+    .card { background: white; border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    .checkbox-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.75rem; }
+    label { display: flex; align-items: center; font-size: 0.95rem; cursor: pointer; }
+    input[type="checkbox"] { margin-right: 0.5rem; accent-color: var(--primary); }
+    textarea { width: 100%; min-height: 100px; padding: 0.75rem; border: 1px solid #d1d5db; border-radius: 8px; font-family: inherit; }
+    .btn { background: var(--primary); color: white; border: none; padding: 0.75rem 1rem; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .btn:hover { background: #1d4ed8; }
+    .btn-copy { background: #10b981; }
+    .btn-share { background: #f59e0b; }
+    .section-title { margin: 1rem 0 0.5rem; font-weight: 600; color: var(--primary); }
+    .share-link { background: #f3f4f6; padding: 0.75rem; border-radius: 8px; font-family: monospace; word-break: break-all; margin-top: 0.5rem; }
+    @media (max-width: 600px) {
+      .checkbox-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // Predefined templates
+    const TEMPLATES = {
+      vaccines: {
+        "Rabies": { S: "Vaccination discussed", O: "Rabies vaccine administered", A: "Up to date on rabies", P: "Return in 1-3 years" },
+        "DHPP": { S: "Core vaccine discussed", O: "DHPP vaccine given", A: "Protected against distemper, hepatitis, parvo, parainfluenza", P: "Booster in 1 year" },
+        "Lepto": { S: "Leptospirosis risk discussed", O: "Leptospirosis vaccine administered", A: "Protected against leptospirosis", P: "Annual booster" },
+        "Bordetella": { S: "Kennel cough prevention", O: "Intranasal Bordetella vaccine", A: "Protected for boarding/grooming", P: "Annual or 6-month booster" },
+        "Lyme": { S: "Tick-borne disease prevention", O: "Lyme vaccine given", A: "Reduced risk of Lyme disease", P: "Annual booster" },
+        "FVRCP": { S: "Feline core vaccine", O: "FVRCP vaccine administered", A: "Protected against panleuk, rhino, calici", P: "Booster in 1 year" },
+      },
+      procedures: {
+        "Heartworm Test": { O: "Heartworm antigen test performed", A: "Negative for heartworm", P: "Continue monthly prevention" },
+        "Fecal Exam": { O: "Fecal flotation performed", A: "No parasites seen", P: "Repeat annually" },
+        "Nail Trim": { O: "Nails trimmed", A: "Improved comfort and mobility", P: "Trim as needed" },
+        "Anal Glands": { O: "Anal glands expressed", A: "No abnormalities noted", P: "Monitor for scooting" },
+        "Microchip": { O: "Microchip implanted and scanned", A: "Registered in database", P: "Ensure contact info updated" },
+        "Dental Cleaning": { S: "Dental disease discussed", O: "Professional dental cleaning under anesthesia", A: "Grade II dental disease", P: "Daily brushing, recheck in 6 months" },
+      }
+    };
+
+    function App() {
+      const [selections, setSelections] = useState({});
+      const [soap, setSoap] = useState({ S: "", O: "", A: "", P: "" });
+      const [copied, setCopied] = useState("");
+
+      // Load from URL on mount
+      useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const data = params.get('data');
+        if (data) {
+          try {
+            const decoded = JSON.parse(atob(data));
+            setSelections(decoded);
+          } catch (e) { console.error("Invalid share link"); }
+        }
+      }, []);
+
+      // Update SOAP when selections change
+      useEffect(() => {
+        const newSoap = { S: [], O: [], A: [], P: [] };
+        Object.keys(selections).forEach(key => {
+          if (selections[key]) {
+            const [category, item] = key.split('|');
+            const template = TEMPLATES[category]?.[item];
+            if (template) {
+              Object.keys(template).forEach(section => {
+                if (template[section]) newSoap[section].push(template[section]);
+              });
+            }
+          }
+        });
+        setSoap({
+          S: newSoap.S.join("; ") + (newSoap.S.length ? "." : ""),
+          O: newSoap.O.join(". ") + (newSoap.O.length ? "." : ""),
+          A: newSoap.A.join(". ") + (newSoap.A.length ? "." : ""),
+          P: newSoap.P.join(". ") + (newSoap.P.length ? "." : ""),
+        });
+      }, [selections]);
+
+      const toggle = (key) => {
+        setSelections(prev => ({ ...prev, [key]: !prev[key] }));
+      };
+
+      const copyToClipboard = (text, label) => {
+        navigator.clipboard.writeText(text).then(() => {
+          setCopied(label);
+          setTimeout(() => setCopied(""), 2000);
+        });
+      };
+
+      const shareLink = () => {
+        const data = btoa(JSON.stringify(selections));
+        const url = `${window.location.origin}${window.location.pathname}?data=${data}`;
+        copyToClipboard(url, "Share link copied!");
+      };
+
+      return (
+        <div className="container">
+          <h1>Vet SOAP Note Generator</h1>
+
+          <div className="card">
+            <h3 className="section-title">Vaccines</h3>
+            <div className="checkbox-grid">
+              {Object.keys(TEMPLATES.vaccines).map(v => (
+                <label key={`vaccines|${v}`}>
+                  <input type="checkbox" checked={!!selections[`vaccines|${v}`]} onChange={() => toggle(`vaccines|${v}`)} />
+                  {v}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="card">
+            <h3 className="section-title">Procedures</h3>
+            <div className="checkbox-grid">
+              {Object.keys(TEMPLATES.procedures).map(p => (
+                <label key={`procedures|${p}`}>
+                  <input type="checkbox" checked={!!selections[`procedures|${p}`]} onChange={() => toggle(`procedures|${p}`)} />
+                  {p}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="card">
+            <h3 className="section-title">Generated SOAP Note</h3>
+            {["S", "O", "A", "P"].map(section => (
+              <div key={section} style={{ marginBottom: "1rem" }}>
+                <strong>{section}: </strong>
+                <textarea readOnly value={soap[section]} placeholder="Select items above..." />
+                <button className="btn btn-copy" onClick={() => copyToClipboard(soap[section], section)} style={{ marginTop: "0.5rem" }}>
+                  {copied === section ? "Copied!" : `Copy ${section}`}
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="card">
+            <button className="btn btn-share" onClick={shareLink} style={{ width: "100%" }}>
+              {copied === "Share link copied!" ? "Link Copied!" : "Share via Link (Phone → PC)"}
+            </button>
+            {copied === "Share link copied!" && (
+              <div className="share-link">{`${window.location.origin}${window.location.pathname}?data=${btoa(JSON.stringify(selections))}`}</div>
+            )}
+          </div>
+
+          <div style={{ textAlign: "center", marginTop: "2rem", fontSize: "0.85rem", color: "#6b7280" }}>
+            Open this page on your phone → fill → tap "Share via Link" → open on PC → paste!
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
